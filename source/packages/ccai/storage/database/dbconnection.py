@@ -16,6 +16,8 @@ from typing import Optional
 import logging
 import os
 
+from urllib.parse import quote
+
 from sqlalchemy import create_engine
 from sqlalchemy.engine.base import Engine as SqlEngine
 
@@ -71,12 +73,13 @@ class DatabaseConnectionFactory:
         """
         return self._profile_name
 
-    def create_engine(self, *, dbname=None, echo=True) -> SqlEngine:
+    def create_engine(self, *, dbname=None, echo=False) -> SqlEngine:
         """
             Placeholder that derived types must implement in order to create engines.
 
             :param dbname: Optional name of the database to connect to.
-            :param echo: Flag forwarded to SQLAlchemy for logging emitted SQL.
+            :param echo: Flag forwarded to SQLAlchemy for logging emitted SQL and its bound parameters
+                         (default ``False``, statements can carry secrets).
 
             :raises: NotImplementedError
         """
@@ -112,18 +115,17 @@ class BasicSocketDatabaseConnectionFactory(DatabaseConnectionFactory):
         super().__init__(profile_name, dbprofile=dbprofile, credential=credential)
         return
 
-    def create_engine(self, *, dbname=None, echo=True) -> SqlEngine:
+    def create_engine(self, *, dbname=None, echo=False) -> SqlEngine:
         """
             Create a SQLAlchemy engine using pipe based connectivity.
 
             :param dbname: Optional database name override for the profile default.
-            :param echo: Flag forwarded to SQLAlchemy for logging emitted SQL.
+            :param echo: Flag forwarded to SQLAlchemy for logging emitted SQL and its bound parameters
+                         (default ``False``, statements can carry secrets).
 
             :returns: SQLAlchemy engine instance for the configured socket profile.
             :raises: ConfigurationError
         """
-
-        socket_path: str = self.dbprofile.socket
 
         if dbname is None and self.dbprofile.dbname is not None:
             dbname = self.dbprofile.dbname
@@ -197,13 +199,21 @@ class BasicSocketDatabaseConnectionFactory(DatabaseConnectionFactory):
 
         credobj: BasicCredential = self.credential
 
-        username = credobj.username
-        password = credobj.password
+        # Percent-encode the user information so reserved characters such as '@', '/', '#'
+        # or '%' in a password cannot change how the URL is parsed.
+        username = quote(str(credobj.username), safe="")
+        password = quote(str(credobj.password), safe="")
 
         if dbname is None:
             dbname = self.dbprofile.dbname
 
-        conn_str = f"{conn_scheme}://{username}:{password}@/{dbname}?host={socket_path}"
+        # A missing database name or socket path is omitted rather than rendered as the
+        # literal 'None'; libpq then applies its own defaults.
+        conn_str = f"{conn_scheme}://{username}:{password}@/"
+        if dbname is not None:
+            conn_str += f"{dbname}"
+        if socket_path is not None:
+            conn_str += f"?host={quote(str(socket_path), safe='/')}"
 
         return conn_str
 
@@ -231,12 +241,13 @@ class BasicTcpDatabaseConnectionFactory(DatabaseConnectionFactory):
         """
         return self._dbprofile
 
-    def create_engine(self, *, dbname=None, echo=True) -> SqlEngine:
+    def create_engine(self, *, dbname=None, echo=False) -> SqlEngine:
         """
             Create a SQLAlchemy engine using TCP connectivity.
 
             :param dbname: Optional database name override for the profile default.
-            :param echo: Flag forwarded to SQLAlchemy for logging emitted SQL.
+            :param echo: Flag forwarded to SQLAlchemy for logging emitted SQL and its bound parameters
+                         (default ``False``, statements can carry secrets).
 
             :returns: SQLAlchemy engine instance for the configured TCP profile.
             :raises: ConfigurationError
@@ -325,15 +336,19 @@ class BasicTcpDatabaseConnectionFactory(DatabaseConnectionFactory):
         if isinstance(self.credential, BasicCredential):
             credobj: BasicCredential = self.credential
 
-            username = credobj.username
-            password = credobj.password
+            # Percent-encode the user information so reserved characters such as '@', '/',
+            # '#' or '%' in a password cannot change how the URL is parsed.
+            username = quote(str(credobj.username), safe="")
+            password = quote(str(credobj.password), safe="")
 
             conn_str = f"{conn_scheme}://{username}:{password}@{host}:{port}"
 
+            if dbname is None:
+                dbname = self.dbprofile.dbname
+
+            # A missing database name is omitted rather than rendered as the literal 'None'.
             if dbname is not None:
                 conn_str += f"/{dbname}"
-            else:
-                conn_str += f"/{self.dbprofile.dbname}"
 
         return conn_str
 

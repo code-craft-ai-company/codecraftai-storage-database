@@ -374,7 +374,7 @@ def test_create_engine_falls_back_to_profile_dbname() -> None:
 
     called_args, called_kwargs = mock_ce.call_args
     assert "primary_db" in called_args[0]
-    assert called_kwargs.get("echo") == True
+    assert called_kwargs.get("echo") == False
     return
 
 

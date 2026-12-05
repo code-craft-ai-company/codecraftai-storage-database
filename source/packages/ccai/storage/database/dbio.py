@@ -74,7 +74,7 @@ def database_create(conn_factory: DatabaseConnectionFactory, dbname: Optional[st
     return
 
 
-def create_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred_manager: CredentialManager, orm_metadata: MetaData, *, reset: bool = False):
+def create_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred_manager: CredentialManager, orm_metadata: MetaData, *, reset: bool = False, echo: bool = False):
     """
         Create a network attached database if it does not exist, optionally resetting it first.
 
@@ -82,6 +82,8 @@ def create_network_attached_database(db_profile: DatabaseBasicSocketProfile, cre
         :param cred_manager: Credential manager instance for obtaining credentials.
         :param orm_metadata: Object relational mapping used to create database structures.
         :param reset: When ``True`` drop the existing database before creation.
+        :param echo: Forwarded to SQLAlchemy; when ``True`` emitted SQL and its bound parameters
+                     are logged. Off by default because statements can carry secrets.
 
         :raises: ConfigurationError
     """
@@ -102,19 +104,21 @@ def create_network_attached_database(db_profile: DatabaseBasicSocketProfile, cre
     if not database_exists(conn_factory, db_name):
         database_create(conn_factory, db_name)
 
-    engine = conn_factory.create_engine(dbname=db_name, echo=True)
+    engine = conn_factory.create_engine(dbname=db_name, echo=echo)
 
     orm_metadata.create_all(engine, checkfirst=True)
 
     return
 
 
-def open_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred_manager: CredentialManager) -> SqlEngine:
+def open_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred_manager: CredentialManager, *, echo: bool = False) -> SqlEngine:
     """
         Open a network attached database and return a SQLAlchemy engine.
 
         :param db_profile: Database profile containing the connection configuration.
         :param cred_manager: Credential manager instance for obtaining credentials.
+        :param echo: Forwarded to SQLAlchemy; when ``True`` emitted SQL and its bound parameters
+                     are logged. Off by default because statements can carry secrets.
 
         :returns: SQLAlchemy engine configured for the specified database.
         :raises: ConfigurationError
@@ -129,18 +133,20 @@ def open_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred_
         )
         raise ConfigurationError(errmsg)
 
-    engine = conn_factory.create_engine(dbname=dbname, echo=True)
+    engine = conn_factory.create_engine(dbname=dbname, echo=echo)
 
     return engine
 
 
-def reset_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred_manager: CredentialManager, orm_metadata: MetaData):
+def reset_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred_manager: CredentialManager, orm_metadata: MetaData, *, echo: bool = False):
     """
         Reset a network attached database by truncating all mapped tables.
 
         :param db_profile: Database profile containing the connection configuration.
         :param cred_manager: Credential manager instance for obtaining credentials.
         :param orm_metadata: Object relational mapping that identifies the tables to truncate.
+        :param echo: Forwarded to SQLAlchemy; when ``True`` emitted SQL and its bound parameters
+                     are logged. Off by default because statements can carry secrets.
 
         :raises: ConfigurationError
     """
@@ -156,7 +162,7 @@ def reset_network_attached_database(db_profile: DatabaseBasicSocketProfile, cred
 
     if database_exists(conn_factory, dbname):
     
-        engine = conn_factory.create_engine(dbname=dbname, echo=True)
+        engine = conn_factory.create_engine(dbname=dbname, echo=echo)
 
         with contextlib.closing(engine.connect()) as con:
             trans = con.begin()
