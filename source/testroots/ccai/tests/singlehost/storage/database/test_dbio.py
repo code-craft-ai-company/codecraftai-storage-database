@@ -148,7 +148,7 @@ def test_creates_when_database_does_not_exist() -> None:
     mock_exists.assert_called_once_with(conn_factory, "delta_db")
     mock_create_db.assert_called_once_with(conn_factory, "delta_db")
     mock_drop.assert_not_called()
-    conn_factory.create_engine.assert_called_once_with(dbname="delta_db", echo=True)
+    conn_factory.create_engine.assert_called_once_with(dbname="delta_db", echo=False)
     orm_metadata.create_all.assert_called_once_with(engine, checkfirst=True)
     return
 
@@ -245,7 +245,7 @@ def test_returns_engine_for_profile() -> None:
         result = dbio.open_network_attached_database(profile, cred_manager)
 
     mock_create_factory.assert_called_once_with(profile, cred_manager)
-    conn_factory.create_engine.assert_called_once_with(dbname="golf_db", echo=True)
+    conn_factory.create_engine.assert_called_once_with(dbname="golf_db", echo=False)
     assert result is engine
     return
 
